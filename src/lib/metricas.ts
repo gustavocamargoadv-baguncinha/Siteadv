@@ -332,9 +332,11 @@ export function salvarMeta(ano: string, valor: number): void {
 }
 
 /** Sugestão de meta quando ainda não há uma definida: 20% acima do ano anterior
- *  (a ideia de "crescer no ano"); sem ano anterior, arredonda a projeção atual. */
+ *  (a ideia de "crescer no ano"); sem ano anterior, parte da projeção atual.
+ *  Arredonda para o valor redondo mais PRÓXIMO: para cima, os R$ 150.620 de 2026
+ *  viravam R$ 160.000 — quase 28% acima de 2025, e não os 20% pretendidos. */
 export function metaSugerida(resumoAtual: ResumoAno, totalAnoAnterior: number | null): number {
   const base = totalAnoAnterior && totalAnoAnterior > 0 ? totalAnoAnterior * 1.2 : projecaoAno(resumoAtual) * 1.1;
   const arredonda = base >= 100000 ? 10000 : 5000;
-  return Math.max(arredonda, Math.ceil(base / arredonda) * arredonda);
+  return Math.max(arredonda, Math.round(base / arredonda) * arredonda);
 }

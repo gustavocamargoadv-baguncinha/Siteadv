@@ -93,8 +93,11 @@ export default function Dashboard() {
   const projecao = projecaoAno(resumo);
   const [meta, setMeta] = useState(0);
   useEffect(() => {
-    setMeta(lerMeta(anoAtual) ?? metaSugerida(resumo, null));
-  }, [anoAtual, resumo]);
+    // mesma base da Desempenho (o ano anterior): sem ela, esta tela sugeria
+    // outra meta e as duas mostravam números diferentes para o mesmo ano
+    const anterior = resumoAno(lancamentos, String(Number(anoAtual) - 1), hojeStr).total;
+    setMeta(lerMeta(anoAtual) ?? metaSugerida(resumo, anterior));
+  }, [anoAtual, hojeStr, lancamentos, resumo]);
   const mesesPlot = resumo.mesesDecorridos;
   // Mesma curva da Desempenho: com recebimento excepcional marcado, o valor
   // aparece espalhado. Aqui não há espaço para o botão "Como entrou" nem para a
