@@ -34,6 +34,7 @@ export default function ClienteDetalhe() {
   const [verTodosLancamentos, setVerTodosLancamentos] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
   const [apagando, setApagando] = useState(false);
+  const [erroExclusao, setErroExclusao] = useState<string | null>(null);
   const [convidando, setConvidando] = useState(false);
   const [avisoPortal, setAvisoPortal] = useState<{ ok: boolean; texto: string } | null>(null);
   const [form, setForm] = useState({
@@ -225,12 +226,18 @@ export default function ClienteDetalhe() {
   async function excluirCliente() {
     if (!cli) return;
     setApagando(true);
+    setErroExclusao(null);
     try {
       for (const l of financeiro) await removeLancamento(l.id);
       for (const c of contratosCli) await removeContrato(c.id);
       for (const d of docs) await removeDocumento(d.id);
       await removeCliente(cli.id);
       router.push("/clientes");
+    } catch (e) {
+      // Apaga em etapas, então pode parar no meio: a mensagem não promete que
+      // nada mudou. Tentar de novo é seguro — segue do que ainda restou.
+      const motivo = e && typeof e === "object" && "message" in e ? String(e.message) : String(e);
+      setErroExclusao(`A exclusão não terminou: ${motivo}. O cadastro continua aqui — dá para tentar de novo.`);
     } finally {
       setApagando(false);
     }
@@ -246,7 +253,7 @@ export default function ClienteDetalhe() {
         titulo={cli.nome}
         sub={cli.tipo === "pf" ? `CPF ${cli.cpf_cnpj ?? "—"}` : `CNPJ ${cli.cpf_cnpj ?? "—"}`}
         acao={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               onClick={liberarPortal}
               disabled={convidando}
@@ -260,6 +267,17 @@ export default function ClienteDetalhe() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-brand-400 hover:text-brand-700"
             >
               <Pencil size={15} /> Editar
+            </button>
+            {/* Fica à vista: no fim da página, em cinza, ninguém achava. Quem
+                protege contra engano é a confirmação, não o esconderijo. */}
+            <button
+              onClick={() => {
+                setErroExclusao(null);
+                setExcluindo(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+            >
+              <Trash2 size={15} /> Excluir
             </button>
           </div>
         }
@@ -548,16 +566,6 @@ export default function ClienteDetalhe() {
 
       <NovoProcesso aberto={modalProcesso} clienteFixo={cli.id} onFechar={() => setModalProcesso(false)} />
 
-      {/* Zona de exclusão — discreta e no fim da página de propósito */}
-      <div className="flex justify-end pt-2">
-        <button
-          onClick={() => setExcluindo(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-400 transition hover:bg-red-50 hover:text-red-700"
-        >
-          <Trash2 size={13} /> Excluir cliente
-        </button>
-      </div>
-
       <Modal aberto={excluindo} titulo="Excluir cliente" onFechar={() => setExcluindo(false)}>
         {casos.length > 0 ? (
           <div className="space-y-3">
@@ -602,7 +610,13 @@ export default function ClienteDetalhe() {
             {totalRecebido > 0 && (
               <p className="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800">
                 {brl(totalRecebido)} já recebidos vão sair do faturamento — o total do ano e os gráficos do Desempenho
-                mudam. É o que se espera quando o valor não era honorário.
+                mudam. É o que se espera quando o valor não era honorário. Se este cadastro é duplicado, confira antes se
+                os mesmos pagamentos estão na outra ficha.
+              </p>
+            )}
+            {erroExclusao && (
+              <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-2.5 text-xs font-medium text-red-800">
+                {erroExclusao}
               </p>
             )}
             <div className="flex justify-end gap-2 pt-1">
