@@ -2,7 +2,7 @@
 
 import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, HeartHandshake, Pencil, Plus, RotateCcw, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, HeartHandshake, Pencil, Plus, RotateCcw, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useTable, byId } from "@/lib/hooks";
 import type { Cliente, Lancamento } from "@/lib/types";
@@ -57,15 +57,38 @@ function FinanceiroConteudo() {
   // apenas receitas (o escritório não lança despesas aqui)
   const receitas = useMemo(() => lancamentos.filter((l) => l.tipo === "receita"), [lancamentos]);
 
+  // Quantas parcelas cada cliente já deixou atrasar. Parcela que ainda vai
+  // vencer, de cliente que já tem atraso, é dinheiro menos garantido — a tela
+  // marca essas e as separa no fim da aba "A receber".
+  const atrasoPorCliente = useMemo(() => {
+    const m = new Map<string, { n: number; valor: number }>();
+    for (const l of receitas) {
+      if (!l.cliente_id || statusLancamento(l) !== "atrasado") continue;
+      const a = m.get(l.cliente_id) ?? { n: 0, valor: 0 };
+      a.n += 1;
+      a.valor += l.valor;
+      m.set(l.cliente_id, a);
+    }
+    return m;
+  }, [receitas]);
+  const emRisco = (l: Lancamento) =>
+    statusLancamento(l) === "pendente" && !!l.cliente_id && atrasoPorCliente.has(l.cliente_id);
+
   const totais = useMemo(() => {
     const recebidoMes = receitas.filter((l) => l.pago_em?.startsWith(mesAtual)).reduce((s, l) => s + l.valor, 0);
     const recebidoAno = receitas.filter((l) => l.pago_em?.startsWith(anoAtual)).reduce((s, l) => s + l.valor, 0);
     // "a receber" e "em atraso" contam só o que ainda é cobrável — dívida
     // perdoada continua no sistema, mas não engorda mais esses números.
-    const aReceber = receitas.filter(emCobranca).reduce((s, l) => s + l.valor, 0);
+    // "A receber" é só o que ainda não venceu (o vencido está em "Em atraso"),
+    // e dele se separa a parte de clientes que já atrasaram alguma parcela.
+    const aVencer = receitas.filter((l) => emCobranca(l) && statusLancamento(l) === "pendente");
+    const aReceber = aVencer.reduce((s, l) => s + l.valor, 0);
+    const aReceberRisco = aVencer
+      .filter((l) => l.cliente_id && atrasoPorCliente.has(l.cliente_id))
+      .reduce((s, l) => s + l.valor, 0);
     const emAtraso = receitas.filter((l) => statusLancamento(l) === "atrasado").reduce((s, l) => s + l.valor, 0);
-    return { recebidoMes, recebidoAno, aReceber, emAtraso };
-  }, [receitas, mesAtual, anoAtual]);
+    return { recebidoMes, recebidoAno, aReceber, aReceberRisco, emAtraso };
+  }, [receitas, mesAtual, anoAtual, atrasoPorCliente]);
 
   // Recorte do mês: casa com o gráfico da Desempenho, que plota dinheiro
   // RECEBIDO — por isso filtra por pago_em, não por vencimento. Filtrar por
@@ -87,7 +110,7 @@ function FinanceiroConteudo() {
         .filter((l) => {
           if (filtro === "todos") return true;
           if (filtro === "atrasados") return statusLancamento(l) === "atrasado";
-          if (filtro === "areceber") return emCobranca(l);
+          if (filtro === "areceber") return emCobranca(l) && statusLancamento(l) === "pendente";
           if (filtro === "perdoados") return !!l.perdoado_em;
           return !!l.pago_em; // recebidos
         })
@@ -95,13 +118,17 @@ function FinanceiroConteudo() {
         // perdoados: os perdões mais recentes primeiro;
         // demais: por vencimento (mais próximo primeiro)
         .sort((a, b) =>
-          filtro === "recebidos"
+          // a receber: primeiro o de clientes em dia, depois o de quem já tem atraso
+          filtro === "areceber" && emRisco(a) !== emRisco(b)
+            ? Number(emRisco(a)) - Number(emRisco(b))
+            : filtro === "recebidos"
             ? (b.pago_em ?? "").localeCompare(a.pago_em ?? "")
             : filtro === "perdoados"
               ? (b.perdoado_em ?? "").localeCompare(a.perdoado_em ?? "")
               : a.vencimento.localeCompare(b.vencimento)
         ),
-    [receitas, filtro]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [receitas, filtro, atrasoPorCliente]
   );
 
   const lista = mes ? doMes : filtrados;
@@ -117,7 +144,15 @@ function FinanceiroConteudo() {
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard rotulo={`Recebido em ${anoAtual}`} valor={brl(totais.recebidoAno)} detalhe="acumulado no ano" />
         <StatCard rotulo="Recebido no mês" valor={brl(totais.recebidoMes)} />
-        <StatCard rotulo="A receber" valor={brl(totais.aReceber)} />
+        <StatCard
+          rotulo="A receber"
+          valor={brl(totais.aReceber)}
+          detalhe={
+            totais.aReceberRisco > 0
+              ? `${brl(totais.aReceberRisco)} de quem já tem atraso`
+              : "ainda não vencido"
+          }
+        />
         <StatCard rotulo="Em atraso" valor={brl(totais.emAtraso)} destaque={totais.emAtraso > 0} />
       </div>
 
@@ -171,6 +206,20 @@ function FinanceiroConteudo() {
         </p>
       )}
 
+      {filtro === "areceber" && !mes && lista.length > 0 && (
+        <p className="mb-3 text-xs text-slate-500">
+          Só parcelas que ainda não venceram — as vencidas estão em <b>Em atraso</b>.{" "}
+          {totais.aReceberRisco > 0 && (
+            <>
+              <span className="font-semibold text-emerald-700">{brl(totais.aReceber - totais.aReceberRisco)}</span> de
+              clientes em dia ·{" "}
+              <span className="font-semibold text-amber-700">{brl(totais.aReceberRisco)}</span> de clientes que já
+              deixaram parcela atrasar (menos garantido, listados no fim).
+            </>
+          )}
+        </p>
+      )}
+
       {lista.length === 0 ? (
         <EmptyState>
           {mes
@@ -181,14 +230,28 @@ function FinanceiroConteudo() {
         </EmptyState>
       ) : (
         <div className="space-y-2">
-          {lista.map((l) => {
+          {lista.map((l, i) => {
             const st = statusLancamento(l);
             const cli = l.cliente_id ? cliMap.get(l.cliente_id) : undefined;
+            const atraso = st === "pendente" && l.cliente_id ? atrasoPorCliente.get(l.cliente_id) : undefined;
+            // divisória na aba "A receber": daqui para baixo, clientes com atraso
+            const abreRisco = filtro === "areceber" && !mes && !!atraso && (i === 0 || !emRisco(lista[i - 1]));
             return (
+              <div key={l.id}>
+              {abreRisco && (
+                <p className="mb-2 mt-5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-700">
+                  <AlertTriangle size={13} /> De clientes que já têm parcela em atraso · {brl(totais.aReceberRisco)}
+                </p>
+              )}
               <Card
-                key={l.id}
                 className={`flex items-center gap-3 p-4 ${
-                  st === "atrasado" ? "border-red-300 bg-red-50/50" : st === "perdoado" ? "bg-slate-50" : ""
+                  st === "atrasado"
+                    ? "border-red-300 bg-red-50/50"
+                    : st === "perdoado"
+                      ? "bg-slate-50"
+                      : atraso
+                        ? "border-amber-300 bg-amber-50/40"
+                        : ""
                 }`}
               >
                 <div className="min-w-0 flex-1">
@@ -199,6 +262,14 @@ function FinanceiroConteudo() {
                     <Badge cor={st === "pago" ? "verde" : st === "atrasado" ? "vermelho" : st === "perdoado" ? "cinza" : "ambar"}>
                       {st === "pago" ? "recebido" : st}
                     </Badge>
+                    {atraso && (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800"
+                        title={`Este cliente tem ${brl(atraso.valor)} vencidos sem pagar`}
+                      >
+                        <AlertTriangle size={11} /> cliente com {atraso.n} em atraso
+                      </span>
+                    )}
                   </div>
                   <p className="mt-0.5 text-xs text-slate-500">
                     {l.categoria}
@@ -291,6 +362,7 @@ function FinanceiroConteudo() {
                   </button>
                 </div>
               </Card>
+              </div>
             );
           })}
         </div>
