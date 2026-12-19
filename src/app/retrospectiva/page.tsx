@@ -395,9 +395,9 @@ function pendencias(r: Retrospectiva): { titulo: string; texto: string; href: st
     });
   if (p.diasSemAndamento !== null && p.diasSemAndamento > 45)
     lista.push({
-      titulo: "Voltar a registrar andamentos",
-      texto: `O último é de ${dataBR(p.ultimoAndamento)}, há ${p.diasSemAndamento} dias.`,
-      href: "/processos",
+      titulo: "Atualizar os andamentos",
+      texto: `O último é de ${dataBR(p.ultimoAndamento)}, há ${p.diasSemAndamento} dias. A busca nos tribunais fica em Configurações.`,
+      href: "/configuracoes",
     });
   if (p.semNumero > 0)
     lista.push({
