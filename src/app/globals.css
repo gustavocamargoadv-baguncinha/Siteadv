@@ -5,3 +5,40 @@
 html {
   -webkit-tap-highlight-color: transparent;
 }
+
+/* Retrospectiva do ano (/retrospectiva). O estado final é o estado normal do
+   elemento: se a animação não rodar, a cartela aparece inteira. */
+.retro-aneis {
+  transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.retro-entra {
+  animation: retro-sobe 450ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.retro-linha {
+  animation: retro-sobe 450ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.retro-coluna {
+  transform-origin: bottom;
+  animation: retro-cresce 600ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes retro-sobe {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+@keyframes retro-cresce {
+  from {
+    transform: scaleY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .retro-aneis {
+    transition: none;
+  }
+  .retro-entra,
+  .retro-linha,
+  .retro-coluna {
+    animation: none;
+  }
+}

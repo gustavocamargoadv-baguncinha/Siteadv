@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, MoonStar, Star, Trash2, TrendingUp, Video } from "lucide-react";
+import { ArrowRight, MoonStar, Sparkles, Star, Trash2, TrendingUp, Video } from "lucide-react";
 import { useTable, byId } from "@/lib/hooks";
 import type { Andamento, Cliente, EventoAgenda, Lancamento, Prazo, Processo, Tarefa } from "@/lib/types";
 import { brl, dataBR, dataHoraBR, diasAteISO, emCobranca, formatCNJ, hojeISO, rotuloDias, statusLancamento, urgenciaPrazo, TIPOS_EVENTO } from "@/lib/format";
 import { MESES_CURTOS, lerMeta, metaSugerida, projecaoAno, resumoAno } from "@/lib/metricas";
+import { anoDaRetrospectiva, epocaDeRetrospectiva } from "@/lib/retrospectiva";
 import { MedidorMeta, Sparkline } from "@/components/Charts";
 import { Badge, Card, EmptyState, StatCard } from "@/components/ui";
 
@@ -131,6 +132,21 @@ export default function Dashboard() {
           <MoonStar size={15} /> Fechar o dia
         </Link>
       </div>
+
+      {/* só em dezembro e janeiro; no resto do ano o atalho fica na Desempenho */}
+      {epocaDeRetrospectiva(hojeStr) && (
+        <Link
+          href="/retrospectiva"
+          className="flex items-center gap-3 rounded-xl bg-[#0d1830] px-4 py-3.5 text-[#fdf9ef] transition hover:bg-[#1a2a52]"
+        >
+          <Sparkles size={20} className="shrink-0 text-brand-300" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold">Sua retrospectiva de {anoDaRetrospectiva(hojeStr)} está pronta</span>
+            <span className="block text-xs text-[#b9c3da]">O ano do escritório em números</span>
+          </span>
+          <ArrowRight size={18} className="shrink-0" />
+        </Link>
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard rotulo="Processos ativos" valor={String(ativos)} />

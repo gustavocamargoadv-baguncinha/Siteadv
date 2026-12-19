@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Pencil, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowRight, Check, Pencil, TrendingDown, TrendingUp } from "lucide-react";
 import { useTable } from "@/lib/hooks";
 import type { Cliente, Lancamento, Processo } from "@/lib/types";
 import { brl, hojeISO, maiusculaInicial, mesPorExtenso } from "@/lib/format";
@@ -21,6 +21,7 @@ import {
   totalAteMes,
   variacao,
 } from "@/lib/metricas";
+import { anoDaRetrospectiva } from "@/lib/retrospectiva";
 import { BarraCarteira, GraficoArea, ListaBarras, MedidorMeta } from "@/components/Charts";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
 
@@ -153,6 +154,10 @@ export default function DesempenhoPage() {
           ) : undefined
         }
       />
+
+      <Link href="/retrospectiva" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline">
+        Ver a retrospectiva de {anoDaRetrospectiva(hoje)} <ArrowRight size={15} />
+      </Link>
 
       {/* Número-herói: o faturamento do ano + meta */}
       <Card className="p-5">
